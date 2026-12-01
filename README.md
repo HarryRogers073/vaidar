@@ -7,7 +7,7 @@
 [![Target Silicon](https://img.shields.io/badge/Target%20Silicon-AMD%20Xilinx%20Artix--7%20(Nexys%20A7)-orange?style=for-the-badge&logo=xilinx)](https://digilent.com/reference/programmable-logic/nexys-a7/start)
 [![Language](https://img.shields.io/badge/Language-Python%203%20%7C%20Verilog%20HDL-teal?style=for-the-badge&logo=python)](https://github.com/HarryRogers073/vaidar)
 
-> **VAIDAR** (**V**erification & **A**rtificial **I**ntelligence for **D**igital **A**rchitecture **R**untime) is an automated Hardware-in-the-Loop (HIL) verification testbench developed as my Final Year BEng dissertation project at the **University of Brighton**. Inspired by telemetry principles in RADAR and LiDAR systems, it connects Python test automation directly to physical FPGA silicon over a high-speed (921,600 baud) UART link. It streams test vectors into physical registers, validates outputs against a software golden model at ~1,000 tests per second, and provides an optional LLM interface (Gemini, Claude, GPT) for edge-case test generation and failure diagnosis.
+> **VAIDAR** (**V**erification & **A**rtificial **I**ntelligence for **D**igital **A**rchitecture **R**untime) is an automated Hardware-in-the-Loop (HIL) FPGA verification framework developed as my Final Year BEng Individual Project at the **University of Brighton**. It connects a multi-threaded Python test engine and CustomTkinter desktop GUI directly to physical AMD Xilinx Artix-7 FPGA silicon over a deterministic 5-byte TX / 3-byte RX binary UART protocol, validating hardware responses against a Python golden model at **968.9 tests/sec** (100,000 vectors in 103.21 s) with optional LLM integration (Google Gemini, Anthropic Claude, OpenAI) for edge-case CSV test generation and failure diagnosis.
 
 | Letter | Component | Engineering Role in the System |
 | :---: | :--- | :--- |
@@ -15,13 +15,13 @@
 | **AI** | **Artificial Intelligence** | LLM edge-case stimulus synthesis & automated failure triage |
 | **D** | **Digital** | Register-transfer level (RTL) Verilog logic & control FSM design |
 | **A** | **Architecture** | 16-bit ALU core synthesised onto AMD Xilinx Artix-7 silicon |
-| **R** | **Runtime** | Real-time 921,600 baud streaming execution engine (~1,000 tests/sec) |
+| **R** | **Runtime** | Multi-threaded streaming execution engine (968.9 tests/sec verified; configurable up to 921,600 baud) |
 
 ---
 
 ### Academic Integrity & Attribution Disclosure
 - **Author:** Developed and authored by **Harry Rogers** as an individual BEng dissertation project under academic supervision at the University of Brighton.
-- **Award:** Recognised with **The IET Prize 2026** by the Institution of Engineering and Technology (Final Dissertation Grade: First Class 91% / A+).
+- **Award & Publication:** Recognised with **The IET Prize 2026** by the Institution of Engineering and Technology (Final Project Grade: First Class 91% / A+), and featured in an upcoming peer-reviewed journal article in **FPGA Horizons Journal** (January 2027 issue, co-authored with Dr. Bahawodin Baha).
 - **Custom Hardware & Firmware:** All custom Verilog RTL modules (16-bit ALU, control FSM, seven-segment display controller) and all Python software (GUI, execution engine, golden model, device profiles) were written by Harry Rogers.
 - **Adapted Hardware:** The UART receiver core (`hardware/src/sources_1/new/uart_receiver.v`) was adapted from Russell Merrick's open-source Nandland UART module with custom oversampling and framing for this platform.
 - **Third-Party Libraries:** Standard open-source libraries used include `pyserial` (serial communication), `customtkinter` (desktop GUI), `watchdog` (test queue file monitor), and official API SDKs from Google, Anthropic, and OpenAI.
@@ -32,10 +32,10 @@
 
 - **First Class 91% (A+)** in Capstone Individual Dissertation Project.
 - **Recipient of the IET Prize 2026** awarded by the Institution of Engineering and Technology.
-- **~1,000 Tests/Second Throughput:** Streams test vectors over a 921,600 baud serial connection, validating physical silicon outputs orders of magnitude faster than manual bench probing.
-- **Deterministic Golden Model:** Software simulation in Python computes expected NZCV flags and arithmetic outputs for cycle-accurate assertion checks.
-- **AI-Assisted Test Generation:** Integrated LLM interfaces for automated boundary test generation and root-cause clustering of failure logs.
-- **Modular Hardware Interfaces:** Easily switch between physical UART, TCP/IP, or offline software Mock simulation mode (no hardware required to evaluate).
+- **968.9 Tests/Second Verified Throughput:** Verified across 100,000 vectors in 103.21 s (100% pass rate, ~44,040x faster than the 0.022 tests/sec manual switch-and-LED baseline at 230,400 baud), with configurable serial baud rates up to 921,600 baud.
+- **Deterministic Golden Model:** Python reference model computes expected 16-bit results (`0xFFFF` wraparound) and hardware `NZCV` flags for automated pass/fail verification.
+- **AI-Assisted Generation & Diagnosis:** Optional LLM providers (Google Gemini, Anthropic Claude, OpenAI) generate schema-constrained boundary CSV test vectors and single-sentence root-cause failure diagnoses.
+- **Modular Drivers & Device Profiles:** Switch cleanly in Settings between physical `UART (Serial)` and offline `Mock (Simulation)` mode (no hardware required to evaluate), with pluggable profiles (`16-bit ALU`, `8-bit ALU`, `3-to-5 Encoder`).
 - **Pre-Built Bitstreams Included:** Program the physical FPGA board immediately without needing a 50GB Xilinx Vivado installation.
 
 ---
@@ -54,7 +54,7 @@ The desktop dashboard provides real-time logic analyser waveforms, cycle-accurat
 The host execution engine connects to physical FPGA silicon over high-speed serial links:
 
 ![Physical FPGA Hardware-in-the-Loop Testbed](docs/images/testbed-hardware.png)
-*Figure 2: Physical validation testbed connecting dual host workstations to Digilent Nexys A7-100T development boards via 921,600-baud CP2102/FTDI bridges.*
+*Figure 2: Physical bench testbed configurations connecting ThinkPad workstations to Digilent Nexys A7-100T boards via onboard FTDI USB-UART (left) and an external Silicon Labs CP2102 USB-to-UART adapter wired to digital RX/TX pins (right).*
 
 ---
 
@@ -73,13 +73,13 @@ flowchart TD
     end
 
     subgraph Link ["Physical Interconnect"]
-        UART["CP2102 / FTDI USB-UART Bridge\n(921,600 Baud)"]
+        UART["CP2102 / FTDI USB-UART Bridge\n(230,400 - 921,600 Baud)"]
     end
 
     subgraph Target ["Physical FPGA (Digilent Nexys A7-100T)"]
         RX["UART Receiver Module\n(Oversampling & Deserialiser)"]
         FSM["Control Finite State Machine\n(IDLE -> LATCH -> EXECUTE -> TX)"]
-        ALU["16-Bit Arithmetic Logic Unit (DUT)\n(ADD, SUB, AND, OR, XOR, SHIFT)"]
+        ALU["16-Bit 18-Instruction ALU (DUT)\n(Arithmetic, Logic, Shift, SQRT, POW, STO/RCL)"]
         DISP["Multiplexed 7-Segment Controller\n(Live Bus & Register Monitor)"]
         TX["UART Transmitter Module"]
     end
@@ -126,7 +126,7 @@ Before connecting the board, verify the following jumpers on the Nexys A7:
 ---
 
 ### 3. Physical Connections
-1. Connect the Micro-USB cable from your PC to the Nexys A7's **`PROG / UART` port (`J4`)** located directly adjacent to the power switch. *(Note: Do NOT connect to `USB HOST J8` for host communications — J4 handles both JTAG programming and high-speed UART serial).*
+1. Connect the Micro-USB cable from your PC to the Nexys A7's **`PROG / UART` port (`J4`)** located directly adjacent to the power switch. *(Note: Do NOT connect to `USB HOST J8` for host communications; J4 handles both JTAG programming and UART serial).*
 2. Flip power switch **`SW15`** to **ON**. The red power LED will illuminate.
 
 ---
@@ -173,7 +173,7 @@ Choose one of three methods:
 5. Browse to [`hardware/bitstreams/top_16bit_alu.bit`](hardware/bitstreams/top_16bit_alu.bit) and flash.
 
 #### Method C: Recompile from Source
-1. Open [`hardware/ALU.xpr`](hardware/ALU.xpr) in AMD Xilinx Vivado (2022.2+ or 2024.x).
+1. Open [`hardware/ALU.xpr`](hardware/ALU.xpr) in AMD Xilinx Vivado (tested up to v2025.1.1).
 2. Click **Generate Bitstream** in the Flow Navigator to run synthesis, place & route, and bitstream generation.
 
 ---
@@ -197,11 +197,11 @@ While tests are executing, you can visually audit the physical hardware logic di
   - **Digits 7..4 (Left):** Displays Operand A or the active ALU opcode mnemonic.
   - **Digits 3..0 (Right):** Displays the raw 16-bit ALU calculation result in hexadecimal.
 - **Status LEDs (Condition Code Register)**:
-  - **`LD0` — Negative Flag (N):** Illuminates when MSB (`Result[15]`) is `1` (negative signed value).
-  - **`LD1` — Zero Flag (Z):** Illuminates when the computation result equals `0x0000`.
-  - **`LD2` — Carry Flag (C):** Illuminates when an arithmetic carry out or borrow occurs.
-  - **`LD3` — Overflow Flag (V):** Illuminates on signed two's-complement overflow or divide-by-zero.
-  - **`LD15` — Ready Indicator:** Blinks to confirm active UART clock recovery and FSM idle sync.
+  - **`LD0` (Negative Flag, N):** Illuminates when MSB (`Result[15]`) is `1` (negative signed value).
+  - **`LD1` (Zero Flag, Z):** Illuminates when the computation result equals `0x0000`.
+  - **`LD2` (Carry Flag, C):** Illuminates when an arithmetic carry out or borrow occurs.
+  - **`LD3` (Overflow Flag, V):** Illuminates on signed two's-complement overflow or divide-by-zero.
+  - **`LD15` (Ready Indicator):** Indicates active FPGA state.
 
 ---
 
@@ -244,32 +244,26 @@ python app.py
 
 ### 4. Running Your First Test (Step-by-Step)
 
-#### Workflow A: Physical Hardware Execution
-1. In the **Connection Settings** top bar:
-   - **Port:** Select your active FPGA COM port (e.g. `COM10` or `/dev/ttyUSB0`).
-   - **Baud Rate:** Ensure `921600` is selected.
-   - **Driver:** Choose `UART (Serial)`.
-   - **Device Profile:** Choose `16-bit ALU`.
-2. Click **Connect**. The status indicator will turn a solid green **Connected**.
-3. Click the **Upload CSV Batch** button.
-4. Navigate to [`sample_tests/02_Visual_Demonstration_Tests/`](sample_tests/02_Visual_Demonstration_Tests/) and select:
-   `visual_demo_01_arithmetic_10s_delay.csv`
-5. Click **Start Verification**.
-6. **Watch the physical Nexys A7 board!** Because this demo suite is pre-configured with a 10-second delay per vector, the board will step through operations slowly, allowing you to physically audit the 7-segment display and NZCV LEDs against the live terminal log.
+#### Workflow A: Physical Hardware Execution (10s Visual Audit)
+1. In the **Connection** panel on the **Dashboard** tab:
+   - **Port:** Enter your active FPGA serial port (e.g. `COM10` or `/dev/ttyUSB0`).
+   - **Baud Rate:** Select `921600` (matching the default pre-built bitstream in `hardware/bitstreams/top_16bit_alu.bit`).
+2. Click **Connect**. The status dot turns green (**Connected**) and starts the `watchdog` queue monitor.
+3. Click **Upload CSV Batch** under **System Operations**.
+4. Navigate to [`sample_tests/02_Visual_Demonstration_Tests/`](sample_tests/02_Visual_Demonstration_Tests/) and select `visual_demo_01_arithmetic_10s_delay.csv`.
+5. **Watch the physical Nexys A7 board!** The `watchdog` observer automatically picks up the queued CSV and runs each vector with the configured 10-second visual delay (`config.json`), letting you audit the 7-segment display and `NZCV` LEDs against the **Execution Log** tab.
 
-#### Workflow B: High-Throughput Silicon Benchmark (~1,000 tests/sec)
-1. Open the **⚙ Settings** dialog in the GUI.
-2. Set **Visual Delay (seconds)** to `0.0`.
-3. Click **Upload CSV Batch** and choose [`sample_tests/03_Scale_Throughput_Benchmarks/benchmark_010000_tests.csv`](sample_tests/03_Scale_Throughput_Benchmarks/).
-4. Click **Start Verification**.
-5. Observe sustained streaming throughput (>950 tests/sec), dynamic oscilloscope waveform plots, and real-time pass/fail assertion checks.
+#### Workflow B: High-Throughput Silicon Benchmark (~968.9 tests/sec)
+1. Click **Settings** under **System Operations**, set **Visual Delay (seconds)** to `0.0`, and save.
+2. Reconnect on the **Connection** panel.
+3. Click **Upload CSV Batch** and choose [`sample_tests/03_Scale_Throughput_Benchmarks/benchmark_010000_tests.csv`](sample_tests/03_Scale_Throughput_Benchmarks/) (or `benchmark_100000_tests.csv`).
+4. The queued batch executes immediately at full speed, plotting live throughput and pass/fail results.
 
 #### Workflow C: Evaluating Without Hardware (Mock Mode)
 If you do not have physical FPGA hardware connected:
-1. Open the application.
-2. In **Connection Settings**, set Driver to **`Mock (Simulation)`**.
-3. Select any CSV test from `sample_tests/`.
-4. Click **Start Verification**. The framework will simulate execution against the internal Python golden model with full functional equivalence.
+1. Click **Settings** under **System Operations**, set **Communication Driver** to **`Mock (Simulation)`**, and save.
+2. Click **Connect** on the **Connection** panel.
+3. Click **Upload CSV Batch** and select any CSV file from `sample_tests/`. The engine executes the batch against the internal Python golden model.
 
 ---
 
@@ -301,9 +295,8 @@ VAIDAR includes optional LLM integration (Google Gemini, Anthropic Claude, OpenA
    # or ANTHROPIC_API_KEY=your_key_here
    # or OPENAI_API_KEY=your_key_here
    ```
-3. In the GUI, navigate to the **AI Assistant** tab.
-4. Enter natural-language verification requests (e.g. *"Generate 20 edge-case vectors testing signed two's-complement overflow on 16-bit subtraction"*).
-5. The model outputs syntactically valid CSV vectors directly into your test queue.
+3. On the **Dashboard** tab, use the **Generate via AI** control to enter a natural-language prompt (e.g. *"Generate 20 division and overflow edge cases"*), which writes a schema-constrained CSV straight into `test_queue/`.
+4. On the **AI Diagnostics** tab, load any completed or failing test log and click **Analyse Logs** to generate a single-sentence root-cause summary.
 
 > [!NOTE]
 > **API Key Security:** The `.env` file is explicitly ignored in `.gitignore`. Never commit API keys or secret credentials to source control.
@@ -412,6 +405,7 @@ vaidar/
 - **Institution:** University of Brighton
 - **Project:** Capstone BEng Individual Dissertation Project (First Class 91% / A+)
 - **Distinction:** Recipient of **The IET Prize 2026**
+- **Publication:** Upcoming peer-reviewed journal article in *FPGA Horizons Journal* (January 2027 issue, co-authored with Dr. Bahawodin Baha)
 - **Website:** [www.harry-rogers.com](https://www.harry-rogers.com)
 - **LinkedIn:** [linkedin.com/in/harryrogers073](https://www.linkedin.com/in/harryrogers073/)
 
